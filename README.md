@@ -355,10 +355,3 @@ Install [Code0 (frigga.code0)](https://marketplace.visualstudio.com/items?itemNa
 - Ticket deletion is permanent; the corresponding history is removed too. No immutable audit archive or soft deletion.
 - No live deployment or external Atlas connection verified here; tests used temporary real MongoDB. The dashboard loads on navigation or manual refresh; it does not push live updates through WebSockets.
 
-## Interview preparation
-
-See [technical explanation notes](docs/EXPLAIN_IMPLEMENTATION.md) for the request flow, data model, security decisions, and analytics.
-
-## Submission
-
-Publish a public repository only after validating the local setup and documenting actual Code0 usage. See [submission checklist](docs/SUBMISSION.md).
