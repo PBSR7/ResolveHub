@@ -1,0 +1,87 @@
+from playwright.sync_api import sync_playwright, expect
+from pathlib import Path
+import os
+import uuid
+
+BASE_URL = os.environ.get("RESOLVEHUB_URL", "http://localhost:5000")
+ADMIN_EMAIL = os.environ["ADMIN_EMAIL"]
+ADMIN_PASSWORD = os.environ["ADMIN_PASSWORD"]
+DEMO_EMAIL = os.environ["DEMO_EMAIL"]
+DEMO_PASSWORD = os.environ["DEMO_PASSWORD"]
+path = Path(__file__).resolve().parent / 'screenshots'
+path.mkdir(exist_ok=True)
+with sync_playwright() as p:
+    options = {'headless': True}
+    if os.environ.get('CHROMIUM_PATH'):
+        options.update(executable_path=os.environ['CHROMIUM_PATH'], args=['--no-sandbox', '--disable-setuid-sandbox', '--single-process', '--no-zygote', '--disable-dev-shm-usage'])
+    browser = p.chromium.launch(**options)
+    page = browser.new_page(viewport={'width': 1440, 'height': 1000}, device_scale_factor=1)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(BASE_URL)
+    expect(page.get_by_role('heading', name='Welcome back')).to_be_visible()
+    page.screenshot(path=path/'01-login.png')
+    page.get_by_label('Email address').fill(ADMIN_EMAIL)
+    page.get_by_label('Password', exact=True).fill(ADMIN_PASSWORD)
+    page.get_by_role('button', name='Sign in', exact=True).click()
+    expect(page.get_by_role('heading', name='Support dashboard')).to_be_visible()
+    expect(page.get_by_role('heading', name='Recent tickets')).to_be_visible()
+    page.screenshot(path=path/'02-dashboard.png', full_page=True)
+    page.get_by_role('link', name='All tickets', exact=True).click()
+    expect(page.get_by_text('8 tickets', exact=True)).to_be_visible()
+    page.screenshot(path=path/'03-tickets.png', full_page=True)
+    page.get_by_role('button', name='New ticket').click()
+    expect(page.get_by_role('heading', name='Create a ticket')).to_be_visible()
+    page.get_by_label('Ticket title').fill('Browser smoke test issue')
+    page.get_by_label('Description').fill('This is a temporary issue created by the browser smoke test.')
+    page.get_by_label('Priority').select_option('High')
+    page.get_by_role('button', name='Create ticket').click()
+    expect(page.get_by_role('heading', name='Browser smoke test issue')).to_be_visible()
+    expect(page.get_by_text('Ticket created successfully.')).to_be_visible()
+    page.get_by_role('button', name='Edit ticket').click()
+    page.get_by_label('Status').select_option('Resolved')
+    page.get_by_role('button', name='Save changes').click()
+    expect(page.get_by_text('Ticket updated successfully.')).to_be_visible()
+    expect(page.get_by_text('Status: Open → Resolved')).to_be_visible()
+    page.reload()
+    expect(page.get_by_text('Status: Open → Resolved')).to_be_visible()
+    page.screenshot(path=path/'04-ticket-detail.png', full_page=True)
+    page.get_by_role('button', name='Delete', exact=True).click()
+    page.get_by_role('button', name='Delete ticket', exact=True).click()
+    expect(page.get_by_text('8 tickets', exact=True)).to_be_visible()
+    page.get_by_label('Search tickets').fill('VPN')
+    page.get_by_role('button', name='Search', exact=True).click()
+    expect(page.get_by_text('1 ticket', exact=True)).to_be_visible()
+    expect(page.get_by_role('link', name='VPN disconnects every 15 minutes', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Clear', exact=True).click()
+    expect(page.get_by_text('8 tickets', exact=True)).to_be_visible()
+    page.get_by_label('Status', exact=True).select_option('Resolved')
+    expect(page.get_by_text('2 tickets', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Sign out').click()
+    expect(page.get_by_role('heading', name='Welcome back')).to_be_visible()
+    page.get_by_role('link', name='Create an account').click()
+    page.get_by_label('Full name').fill('Browser Test User')
+    page.get_by_label('Email address').fill(f'browser-test-{uuid.uuid4().hex[:8]}@example.com')
+    page.get_by_label('Password', exact=True).fill(uuid.uuid4().hex + '!aA1')
+    page.get_by_role('button', name='Create account').click()
+    expect(page.get_by_role('heading', name='Support dashboard')).to_be_visible()
+    expect(page.get_by_text('No tickets found')).to_be_visible()
+    page.get_by_role('button', name='Sign out').click()
+    mobile=browser.new_page(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True)
+    mobile.goto(BASE_URL)
+    mobile.get_by_label('Email address').fill(DEMO_EMAIL)
+    mobile.get_by_label('Password', exact=True).fill(DEMO_PASSWORD)
+    mobile.get_by_role('button', name='Sign in', exact=True).click()
+    expect(mobile.get_by_role('heading',name='Recent tickets')).to_be_visible()
+    mobile.screenshot(path=path/'05-mobile-dashboard.png',full_page=True)
+    assert mobile.evaluate('document.documentElement.scrollWidth <= 390 && window.innerWidth <= 390'), 'Unexpected mobile page overflow'
+    mobile.get_by_role('button', name='Open navigation').click()
+    expect(mobile.get_by_role('link',name='My tickets')).to_be_visible()
+    mobile.get_by_role('link',name='My tickets').click()
+    expect(mobile.get_by_text('8 tickets',exact=True)).to_be_visible()
+    mobile.get_by_role('link', name='VPN disconnects every 15 minutes', exact=True).click()
+    mobile.get_by_role('button', name='Edit ticket').click()
+    expect(mobile.get_by_label('Status', exact=True)).to_have_count(0)
+    assert not errors, errors
+    print('Browser smoke passed: login, signup, dashboard, list, search, filter, create, edit, persistence after reload, delete, logout, mobile navigation, user role restriction; 0 page errors.')
+    browser.close()

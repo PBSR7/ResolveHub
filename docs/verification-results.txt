@@ -1,0 +1,31 @@
+✔ health reports a connected MongoDB (263.290424ms)
+✔ registration hashes passwords and never returns hash (702.940874ms)
+✔ registration rejects duplicate email, invalid input and role escalation (413.672548ms)
+✔ login, profile, invalid credentials, expired and missing tokens (1167.779054ms)
+✔ creates a ticket with server-controlled owner, status and activity (38.151733ms)
+✔ list supports literal search, filters and pagination; rejects bad input (27.09802ms)
+✔ other users cannot view, edit, delete or see counts for the ticket (385.056261ms)
+✔ owner updates ticket content but cannot change status (18.94118ms)
+✔ admin can view all tickets, resolve and reopen; analytics and activity match MongoDB (708.669763ms)
+✔ owner can delete; deleted data and activity are inaccessible (13.03726ms)
+✔ malformed JSON and unknown endpoint return JSON errors (5.572024ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4289.952263
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+
+Production build:
+✓ 1603 modules transformed.
+✓ built in 2.71s
+
+Formatting:
+All matched files use Prettier code style!
+
+Browser:
+Browser smoke passed: login, signup, dashboard, list, search, filter, create, edit, persistence after reload, delete, logout, mobile navigation, user role restriction; 0 page errors.

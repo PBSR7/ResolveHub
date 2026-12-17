@@ -1,0 +1,51 @@
+import { Ticket } from '../models/Ticket.js';
+import { scope } from './ticketController.js';
+import { STATUSES, PRIORITIES } from '../utils/constants.js';
+export async function stats(req, res) {
+  const filter = scope(req.user);
+  // Run the aggregation and the recent-tickets query concurrently (one round trip of latency).
+  const recentQuery = Ticket.find(filter)
+    .select('title status priority category updatedAt createdBy')
+    .populate('createdBy', 'name')
+    .sort({ updatedAt: -1, _id: -1 })
+    .limit(5)
+    .lean();
+  const [[summary], recent] = await Promise.all([
+    Ticket.aggregate([
+      { $match: filter },
+      {
+        $facet: {
+          statuses: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+          priorities: [{ $group: { _id: '$priority', count: { $sum: 1 } } }],
+          resolution: [
+            { $match: { status: { $in: ['Resolved', 'Closed'] }, resolvedAt: { $type: 'date' } } },
+            {
+              $group: {
+                _id: null,
+                averageHours: {
+                  $avg: { $divide: [{ $subtract: ['$resolvedAt', '$createdAt'] }, 3600000] },
+                },
+              },
+            },
+          ],
+        },
+      },
+    ]),
+    recentQuery,
+  ]);
+  const counts = (keys, rows) =>
+    Object.fromEntries(keys.map((key) => [key, rows.find((row) => row._id === key)?.count || 0]));
+  const byStatus = counts(STATUSES, summary.statuses);
+  const byPriority = counts(PRIORITIES, summary.priorities);
+  const total = Object.values(byStatus).reduce((a, b) => a + b, 0);
+  const completed = byStatus.Resolved + byStatus.Closed;
+  res.json({
+    total,
+    byStatus,
+    byPriority,
+    completed,
+    resolutionRate: total ? Math.round((completed / total) * 100) : 0,
+    averageResolutionHours: summary.resolution[0]?.averageHours ?? null,
+    recent,
+  });
+}
