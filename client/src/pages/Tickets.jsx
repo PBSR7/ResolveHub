@@ -11,6 +11,11 @@ const fields = [
   ['priority', 'Priority', PRIORITIES, 'All priorities'],
   ['category', 'Category', CATEGORIES, 'All categories'],
 ];
+// Admin-only filter: [value, label] pairs.
+const assigneeOptions = [
+  ['me', 'Assigned to me'],
+  ['unassigned', 'Unassigned'],
+];
 
 export default function Tickets() {
   const { user } = useAuth();
@@ -43,7 +48,10 @@ export default function Tickets() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 
-  const activeFilters = fields.filter(([key]) => params.get(key)).length + (applied ? 1 : 0);
+  const activeFilters =
+    fields.filter(([key]) => params.get(key)).length +
+    (params.get('assignee') ? 1 : 0) +
+    (applied ? 1 : 0);
   const clearAll = () => {
     setSearch('');
     setParams({});
@@ -124,6 +132,21 @@ export default function Tickets() {
               ))}
             </select>
           ))}
+          {admin && (
+            <select
+              aria-label="Assignee"
+              className={params.get('assignee') ? 'filter-active' : ''}
+              value={params.get('assignee') || ''}
+              onChange={(e) => update({ assignee: e.target.value })}
+            >
+              <option value="">All assignees</option>
+              {assigneeOptions.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
           {activeFilters > 0 && (
             <button className="button secondary small" onClick={clearAll}>
               <X size={16} /> Clear

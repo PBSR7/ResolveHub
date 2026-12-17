@@ -1,4 +1,4 @@
-import { ChevronRight, Inbox } from 'lucide-react';
+import { ChevronRight, Inbox, MessageSquare } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { EmptyState, StatusBadge, PriorityBadge, RelativeTime } from './Common';
 import { ticketId } from '../utils/tickets';
@@ -47,6 +47,16 @@ export default function TicketTable({
                 </Link>
                 <small className="ticket-meta">
                   {ticketId(t._id)} · {t.category}
+                  {t.commentCount > 0 && (
+                    <span
+                      className="comment-count"
+                      title={`${t.commentCount} ${t.commentCount === 1 ? 'comment' : 'comments'}`}
+                    >
+                      <MessageSquare size={12} aria-hidden="true" />
+                      <span className="sr-only">Comments:</span> {t.commentCount}
+                    </span>
+                  )}
+                  {!showOwner && t.assignedTo && <> · Agent: {t.assignedTo.name}</>}
                 </small>
                 <div className="mobile-priority">
                   <PriorityBadge value={t.priority} />
@@ -58,7 +68,14 @@ export default function TicketTable({
               <td>
                 <PriorityBadge value={t.priority} />
               </td>
-              {showOwner && <td className="owner-cell">{t.createdBy?.name || 'Unknown'}</td>}
+              {showOwner && (
+                <td className="owner-cell">
+                  {t.createdBy?.name || 'Unknown'}
+                  <small className={`assignee-meta ${t.assignedTo ? '' : 'unassigned'}`}>
+                    {t.assignedTo ? `Agent: ${t.assignedTo.name}` : 'Unassigned'}
+                  </small>
+                </td>
+              )}
               <td className="date-cell">
                 <RelativeTime value={t.updatedAt} />
               </td>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 /**
- * Loads `path` through the authenticated API wrapper.
+ * Loads `path` through the authenticated API wrapper (pass null to skip loading).
  * Keeps the previous data on screen while refetching (no spinner flash on filter changes)
  * and cancels in-flight requests when the path changes or the component unmounts.
  */
@@ -13,6 +13,10 @@ export function useApiData(path) {
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
   useEffect(() => {
+    if (!path) {
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     setError('');

@@ -4,6 +4,7 @@ import { getConfig } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { User } from './models/User.js';
 import { Ticket } from './models/Ticket.js';
+import { Comment } from './models/Comment.js';
 import { registration } from './utils/validation.js';
 
 const samples = [
@@ -110,7 +111,8 @@ try {
         action: `Status: Open → ${status}`,
         at: resolvedAt || new Date(),
       });
-    await Ticket.create({
+    const ticket = await Ticket.create({
+      assignedTo: status === 'Open' && index % 2 === 0 ? null : admin._id,
       title,
       description,
       category,
@@ -121,6 +123,30 @@ try {
       createdAt,
       activity,
     });
+    // A short example conversation on the first two tickets.
+    if (index < 2) {
+      const at = (hours) => new Date(createdAt.getTime() + hours * 3600000);
+      const thread = [
+        [demo, 'Adding detail: this happens on both Wi-Fi and wired connections.', at(1)],
+        [admin, 'Thanks — I am looking into it and will update you shortly.', at(2)],
+      ];
+      await Comment.insertMany(
+        thread.map(([user, body, when]) => ({
+          ticket: ticket._id,
+          author: user._id,
+          authorName: user.name,
+          authorRole: user.role,
+          body,
+          createdAt: when,
+          updatedAt: when,
+        })),
+      );
+      await Ticket.updateOne(
+        { _id: ticket._id },
+        { $set: { commentCount: thread.length } },
+        { timestamps: false },
+      );
+    }
   }
   console.log(
     'Seed complete. Sign in with the email/password values in your server/.env. Existing passwords were not reset.',

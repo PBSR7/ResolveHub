@@ -1,22 +1,22 @@
 # Code0 development activity record
 
-**Status: pending actual use in VS Code.** The initial implementation was created with ChatGPT. Code0 is a distinct extension and its usage must be genuine. No Code0 suggestions, screenshots or outcomes are fabricated in this record.
+**Status: pending actual use in VS Code.** Code0 (`frigga.code0` v2.3.4) is installed in VS Code on the development machine, but no Code0 session has been recorded yet. The application was built with ChatGPT and later improved with Claude Code (an AI coding agent), which **cannot operate the Code0 chat panel**. The activities below therefore have to be carried out by the developer. Code0 is a distinct extension and its usage must be genuine. No Code0 suggestions, screenshots or outcomes are fabricated in this record.
 
 ## Setup
 
 1. Open ResolveHub in VS Code.
-2. Install the Code0 extension from the VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=frigga.code0 (extension ID: frigga.code0).
+2. Confirm the Code0 extension is installed (Extensions view → search “Code0”), or install it from the VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=frigga.code0 (extension ID: frigga.code0).
 3. Complete its onboarding if prompted. Do not paste JWT secrets, database credentials, passwords or .env contents into an AI tool.
 4. Select/open each target file listed below and use Code0 to ask the suggested question. Consider suggestions critically. Make a specific change only if it improves the project; recording a reviewed suggestion and reason for rejecting it is also useful.
 5. Run the checks, capture the relevant Code0 interaction (hide sensitive data), and fill in the actual outcome. Commit each verified change separately.
 
-| # | Development task and suggested prompt | How to independently verify |
+| # | Activity type and suggested prompt | How to independently verify |
 | --- | --- | --- |
-| 1 | **Schema review.** Open server/src/models/User.js, Ticket.js and utils/validation.js. Ask Code0: “Explain the schema constraints, indexes and activity subdocuments. Identify one edge case and suggest a minimal improvement.” | Check schema behavior with invalid fields and duplicate email tests. Confirm MongoDB actually stores an activity entry using the detail API/test. |
-| 2 | **Authorization review.** Open middleware/auth.js, controllers/ticketController.js and authController.js. Ask: “Trace JWT verification, ownership scope and status admin enforcement. Find possible privilege escalation and propose a regression test.” | Run npm test, try missing and expired tokens, other-user ticket access and registration containing role: admin. Verify failures have expected codes. |
-| 3 | **Frontend form review.** Open client/src/components/TicketForm.jsx and TicketForm.test.jsx. Ask: “Review form validation and accessibility. Suggest a focused change or test for errors, labels and submit state.” | npm run test -w client; use the UI to submit an invalid and valid form; confirm API failure is reported and fields retain values. |
-| 4 | **Analytics and list review.** Open dashboardController.js, ticketController.js and Dashboard.jsx. Ask: “Check resolution rate, reopening, literal search escaping and pagination for edge cases. Propose an improvement and test.” | Evaluate 0 tickets, resolved/closed count, reopening and bracket-containing search. Compare UI counts to API response; run npm test. |
-| 5 | **Testing and refactoring.** Open server/tests/api.test.js and client tests. Ask: “Identify a meaningful uncovered workflow or unnecessary coupling; propose one independent test or small maintainability improvement.” | Run the new test alone, confirm it detects the intended error if relevant, then run npm test and npm run build. |
+| 1 | **Code review: collaboration authorization.** Open `server/src/controllers/ticketController.js` (`addComment`, `removeComment`, `update` → `assignedTo`) and `server/src/middleware/auth.js`. Ask Code0: “Review the comment and assignment endpoints for authorization gaps (IDOR, privilege escalation, deleting other users' comments, assigning to non-agents). Propose a fix or a regression test for anything you find.” | Run `node --test tests/collaboration.test.js` from `server/`. Try the suggested attack manually with a second account (expect 403/404). Record whether Code0 found a real gap or confirmed the existing checks. |
+| 2 | **Debugging: database outage.** Open `server/src/app.js` and `server/tests/robustness.test.js`. Stop MongoDB while the API runs, then ask: “Requests fail while MongoDB is down. Explain how Mongoose buffering and the readyState guard behave and whether the 503 handling is correct.” | Stop mongod, `curl http://localhost:5000/api/health` (expect 503) and an authenticated `/api/tickets` (expect fast 503), restart mongod, and repeat (expect 200). Run the `database outage` test. |
+| 3 | **Refactoring: ticket detail page.** Open `client/src/pages/TicketDetail.jsx`. Ask: “This component handles loading, editing, workflow actions, assignment and deletion. Suggest one behaviour-preserving refactor that reduces its size or duplicated busy/error handling.” | Apply only a change you understand. Run `npm run test -w client`, `npm run build` and the browser smoke test (`docs/browser_smoke.py`); all must still pass. |
+| 4 | **Testing: concurrency and limits.** Open `server/tests/robustness.test.js` and `server/src/models/Ticket.js`. Ask: “What concurrent-update or input-limit cases are still untested? Write one additional test.” | Make the test fail first (for example, temporarily remove a validation rule), confirm it fails, restore the code, and confirm `npm test` passes. |
+| 5 | **Code review: comments UI accessibility.** Open `client/src/components/Comments.jsx` and `Comments.test.jsx`. Ask: “Review keyboard support, labels, focus handling and error announcements in this comment thread. Suggest one concrete improvement and a test.” | Use the UI with the keyboard only (Tab, Ctrl+Enter, Escape in the delete dialog). Run `npm run test -w client`. |
 
 ## Actual records (fill in after doing the activities)
 

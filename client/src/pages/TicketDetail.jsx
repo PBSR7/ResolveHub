@@ -9,6 +9,7 @@ import {
   PlayCircle,
   RotateCcw,
   Trash2,
+  UserCheck,
   UserRound,
   XCircle,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
   SuccessMessage,
 } from '../components/Common';
 import TicketForm from '../components/TicketForm';
+import Comments from '../components/Comments';
 import { useAuth } from '../context/AuthContext';
 import { useApiData, useDocumentTitle } from '../hooks/useApiData';
 import { formatDate, formatTime, initials, ticketId } from '../utils/tickets';
@@ -58,6 +60,16 @@ export default function TicketDetail() {
   const [message, setMessage] = useState(location.state?.message || '');
   const clearMessage = useCallback(() => setMessage(''), []);
   const closeConfirm = useCallback(() => setConfirm(false), []);
+  const { data: agentData } = useApiData(admin ? '/users/agents' : null);
+  const agents = agentData?.agents || [];
+  const adjustCommentCount = useCallback(
+    (delta) =>
+      setData((d) => ({
+        ...d,
+        ticket: { ...d.ticket, commentCount: Math.max(0, (d.ticket.commentCount || 0) + delta) },
+      })),
+    [setData],
+  );
   useDocumentTitle(ticket ? `${ticketId(ticket._id)} ${ticket.title}` : 'Ticket');
   useEffect(() => {
     if (location.state?.message) navigate(location.pathname, { replace: true, state: null });
@@ -73,6 +85,21 @@ export default function TicketDetail() {
     setData(result);
     setEditing(false);
     setMessage('Ticket updated successfully.');
+  }
+  async function assign(assignedTo) {
+    setBusy(true);
+    setError('');
+    try {
+      await save({ assignedTo: assignedTo || null });
+      const agent = agents.find((a) => a.id === assignedTo);
+      setMessage(
+        agent ? `Assigned to ${agent.id === user.id ? 'you' : agent.name}.` : 'Assignee removed.',
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
   async function changeStatus(status) {
     setBusy(true);
@@ -191,6 +218,11 @@ export default function TicketDetail() {
                   <div className="description">{ticket.description}</div>
                 )}
               </section>
+              <Comments
+                ticketId={ticket._id}
+                status={ticket.status}
+                onCountChange={adjustCommentCount}
+              />
               <section className="panel activity-panel">
                 <div className="panel-heading">
                   <div>
@@ -233,6 +265,53 @@ export default function TicketDetail() {
                       <small>{ticket.createdBy?.email}</small>
                     </div>
                   </div>
+                </div>
+                <div>
+                  <span>
+                    <UserCheck size={16} /> Assigned agent
+                  </span>
+                  {admin ? (
+                    <div className="assignee-control">
+                      <label htmlFor="assignee" className="sr-only">
+                        Assigned agent
+                      </label>
+                      <select
+                        id="assignee"
+                        value={ticket.assignedTo?._id || ''}
+                        onChange={(e) => assign(e.target.value)}
+                        disabled={busy || !agentData}
+                      >
+                        <option value="">Unassigned</option>
+                        {agents.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                            {a.id === user.id ? ' (you)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {ticket.assignedTo?._id !== user.id && (
+                        <button
+                          className="text-button"
+                          onClick={() => assign(user.id)}
+                          disabled={busy}
+                        >
+                          Assign to me
+                        </button>
+                      )}
+                    </div>
+                  ) : ticket.assignedTo ? (
+                    <div className="requester">
+                      <span className="avatar avatar-support">
+                        {initials(ticket.assignedTo.name)}
+                      </span>
+                      <div>
+                        <strong>{ticket.assignedTo.name}</strong>
+                        <small>Support agent</small>
+                      </div>
+                    </div>
+                  ) : (
+                    <strong className="muted-value">Not assigned yet</strong>
+                  )}
                 </div>
                 <div>
                   <span>

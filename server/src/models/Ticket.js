@@ -20,10 +20,14 @@ const ticketSchema = new mongoose.Schema(
     status: { type: String, enum: STATUSES, default: 'Open' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     resolvedAt: { type: Date, default: null },
+    // Support agent (an admin account) responsible for the ticket.
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    commentCount: { type: Number, default: 0, min: 0 },
     activity: { type: [activitySchema], default: [], select: false },
   },
   { timestamps: true, optimisticConcurrency: true },
 );
 ticketSchema.index({ createdBy: 1, status: 1, updatedAt: -1 });
 ticketSchema.index({ updatedAt: -1 });
+ticketSchema.index({ assignedTo: 1, status: 1, updatedAt: -1 });
 export const Ticket = mongoose.model('Ticket', ticketSchema);

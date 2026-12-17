@@ -31,8 +31,12 @@ const ticketFields = {
   priority: z.enum(PRIORITIES),
 };
 export const createTicket = z.object(ticketFields).strict();
+const objectIdString = z
+  .string()
+  .regex(/^[a-fA-F0-9]{24}$/, 'Invalid ID.')
+  .transform((s) => s.toLowerCase());
 export const updateTicket = z
-  .object({ ...ticketFields, status: z.enum(STATUSES) })
+  .object({ ...ticketFields, status: z.enum(STATUSES), assignedTo: objectIdString.nullable() })
   .partial()
   .strict()
   .refine((o) => Object.keys(o).length > 0, 'Provide at least one field to update.');
@@ -42,8 +46,19 @@ export const listQuery = z
     status: z.enum(STATUSES).optional(),
     priority: z.enum(PRIORITIES).optional(),
     category: z.enum(CATEGORIES).optional(),
+    assignee: z.union([z.enum(['me', 'unassigned']), objectIdString]).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     limit: z.coerce.number().int().min(1).max(50).default(10),
   })
   .strict();
 export const objectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ticket ID.');
+export const commentId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid comment ID.');
+export const newComment = z
+  .object({
+    body: z
+      .string()
+      .trim()
+      .min(1, 'Write a comment before sending.')
+      .max(2000, 'Comments are limited to 2,000 characters.'),
+  })
+  .strict();

@@ -27,6 +27,11 @@ export function verifyToken(token, secret) {
   return jwt.verify(token, secret, { algorithms: [ALGORITHM], issuer: ISSUER });
 }
 
+export function requireAdmin(req, _res, next) {
+  if (req.user?.role !== 'admin') throw new ApiError(403, 'Administrator access required.');
+  next();
+}
+
 export function authenticate(secret) {
   assertSecret(secret);
   return async (req, _res, next) => {

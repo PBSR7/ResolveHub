@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 
 export function getConfig() {
-  const { MONGODB_URI, CLIENT_ORIGIN, PORT, NODE_ENV } = process.env;
+  const { MONGODB_URI, CLIENT_ORIGIN, PORT, NODE_ENV, TRUST_PROXY } = process.env;
   // Trim so stray whitespace/CR from copy-pasting can't make the signing key differ.
   const JWT_SECRET = process.env.JWT_SECRET?.trim();
   if (!MONGODB_URI)
@@ -22,5 +22,12 @@ export function getConfig() {
     port,
     origin: CLIENT_ORIGIN || 'http://localhost:5173',
     production: NODE_ENV === 'production',
+    // Number of reverse-proxy hops (Render = 1). Defaults to 1 in production, off locally.
+    trustProxy:
+      TRUST_PROXY !== undefined
+        ? Number(TRUST_PROXY) || false
+        : NODE_ENV === 'production'
+          ? 1
+          : false,
   };
 }

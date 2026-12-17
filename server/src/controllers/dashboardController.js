@@ -5,8 +5,9 @@ export async function stats(req, res) {
   const filter = scope(req.user);
   // Run the aggregation and the recent-tickets query concurrently (one round trip of latency).
   const recentQuery = Ticket.find(filter)
-    .select('title status priority category updatedAt createdBy')
+    .select('title status priority category updatedAt createdBy assignedTo commentCount')
     .populate('createdBy', 'name')
+    .populate('assignedTo', 'name')
     .sort({ updatedAt: -1, _id: -1 })
     .limit(5)
     .lean();
@@ -17,6 +18,20 @@ export async function stats(req, res) {
         $facet: {
           statuses: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
           priorities: [{ $group: { _id: '$priority', count: { $sum: 1 } } }],
+          // Active work queue: unassigned tickets and tickets assigned to the current user.
+          queue: [
+            { $match: { status: { $in: ['Open', 'In progress'] } } },
+            {
+              $group: {
+                _id: null,
+                // $ifNull: tickets created before assignment existed have no assignedTo field.
+                unassigned: {
+                  $sum: { $cond: [{ $eq: [{ $ifNull: ['$assignedTo', null] }, null] }, 1, 0] },
+                },
+                mine: { $sum: { $cond: [{ $eq: ['$assignedTo', req.user._id] }, 1, 0] } },
+              },
+            },
+          ],
           resolution: [
             { $match: { status: { $in: ['Resolved', 'Closed'] }, resolvedAt: { $type: 'date' } } },
             {
@@ -47,5 +62,7 @@ export async function stats(req, res) {
     resolutionRate: total ? Math.round((completed / total) * 100) : 0,
     averageResolutionHours: summary.resolution[0]?.averageHours ?? null,
     recent,
+    activeUnassigned: summary.queue[0]?.unassigned ?? 0,
+    activeAssignedToMe: summary.queue[0]?.mine ?? 0,
   });
 }

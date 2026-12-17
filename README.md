@@ -9,7 +9,9 @@ ResolveHub is a small full-stack support workspace for individuals and teams who
 - Role-based access: users can only access their own tickets; administrators can access all tickets and change their status (Open, In progress, Resolved, Closed).
 - Search title and description; filter by status, priority and category; paginate results.
 - Dashboard with live MongoDB-derived counts, status and priority charts, completion rate, average resolution time and recent updates.
-- Activity history records creation, edited fields and status transitions.
+- Activity history records creation, edited fields, status transitions and assignment changes.
+- **Ticket conversation:** requesters and support agents exchange timestamped comments on each ticket. "Support" replies are labelled; authors can delete their own comments and admins can moderate any. Closed tickets lock the thread until reopened.
+- **Assignment to support agents:** admins assign tickets to any agent (admin account) or click *Assign to me*. The list filters by *Assigned to me* or *Unassigned*, and the dashboard shows the active unassigned queue.
 - Admin one-click workflow actions on each ticket (Start work → Resolve → Close, or Reopen).
 - Search-as-you-type (debounced), active-filter highlighting, "Showing 1–10 of N" pagination and clickable table rows.
 - Results stay visible while refreshing (no spinner flash), skeleton loaders on first load, relative times ("2 hours ago") with exact time on hover.
@@ -45,7 +47,7 @@ The React client never talks directly to MongoDB. Express verifies the token, lo
 ResolveHub/
 ├── client/
 │   ├── src/
-│   │   ├── components/     Reusable form, layout, table and states
+│   │   ├── components/     Reusable form, layout, table, comments thread and states
 │   │   ├── context/        Authentication and session management
 │   │   ├── hooks/          Data loading, debouncing and page-title hooks
 │   │   ├── pages/          Login, registration, dashboard and tickets
@@ -59,15 +61,16 @@ ResolveHub/
 │   │   ├── config/         Environment and MongoDB connection
 │   │   ├── controllers/    Auth, ticket and dashboard business logic
 │   │   ├── middleware/     Authentication and centralized errors
-│   │   ├── models/         Mongoose schemas and indexes
+│   │   ├── models/         Mongoose schemas and indexes (User, Ticket, Comment)
 │   │   ├── routes/         REST routes
 │   │   ├── utils/          Constants, validation and errors
 │   │   ├── app.js          Express application factory
 │   │   ├── server.js       Database connection and server startup
 │   │   └── seed.js         Optional development demo data
-│   └── tests/              Real MongoDB integration tests
+│   └── tests/              Real MongoDB integration tests (api, collaboration, robustness)
 ├── docs/                   Testing, screenshots and Code0 review guide
 ├── .github/workflows/      CI workflow
+├── render.yaml             Render Blueprint (deployment)
 └── package.json            Workspace commands
 ```
 
@@ -180,7 +183,19 @@ How the project was built, in the order it was implemented. Each step can be che
 - Fixed a crash when a requester name is empty.
 - Added the UX improvements listed under Features.
 
-### Step 11 — Version control
+### Step 11 — Ticket collaboration
+- New `Comment` model (separate collection, indexed by ticket and time) and endpoints to list, add and delete comments. Access reuses the ticket ownership scope; the comment counter is updated atomically so comments never conflict with concurrent ticket edits.
+- `Ticket.assignedTo` (agent = admin account) with validation, activity entries, `assignee` list filters and an admin-only agent directory.
+- UI: `Comments.jsx` thread with composer, Support labels, delete dialog and closed-ticket lock; assignee selector and *Assign to me* on the ticket page; comment counts and agents in the list; an unassigned-queue callout on the dashboard.
+
+### Step 12 — Hardening and test expansion
+- Added `collaboration.test.js` and `robustness.test.js`: concurrency, malformed input, exact limits, status transitions and a simulated database outage.
+- Fixed: generic 500s during database outages (now a clear 503 from a readiness guard), rate limiting behind a proxy (`trust proxy`), and the dashboard not loading assignees.
+
+### Step 13 — Deployment readiness
+- `render.yaml` Blueprint, `TRUST_PROXY` setting, health-check-based deploys and a production-mode rehearsal. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### Step 14 — Version control
 - Committed with Git and published to GitHub using GitHub Desktop (see below).
 
 ## Troubleshooting
@@ -193,6 +208,18 @@ How the project was built, in the order it was implemented. Each step can be che
 | Tests fail with *Instance closed unexpectedly with code "2"* | mongod rejected a startup flag; pull the latest tests (Windows-safe) or set `TEST_MONGODB_URI` to a running MongoDB. |
 | Port 5000 or 5173 already in use | Stop the other process or set `PORT` in `server/.env`. |
 | Changes not visible on http://localhost:5000 | That URL serves the built app: run `npm run build` and restart `npm start`, or use `npm run dev` (http://localhost:5173). |
+
+## Live deployment (Render + MongoDB Atlas)
+
+**Live demo URL: not yet deployed.** Deploying needs your Render and Atlas accounts; follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), then replace this line with the URL.
+
+Summary:
+
+1. **Atlas:** create a free M0 cluster, a database user and network access, and copy the `mongodb+srv://…/resolvehub` connection string.
+2. **Render:** **New → Blueprint** → select this repository. `render.yaml` configures the build (`npm ci --include=dev && npm run build`), start (`npm start`), health check (`/api/health`), `NODE_ENV=production`, `TRUST_PROXY=1` and a generated `JWT_SECRET`. Paste `MONGODB_URI` when prompted; secrets never go into Git.
+3. **Demo data:** run `npm run seed` locally with `MONGODB_URI` pointing at Atlas. Production refuses to seed.
+4. **Verify:** `/api/health` returns `connected`. Create a ticket, restart the service, and check that the ticket is still there.
+5. **Demo credentials:** publish only the requester (demo) account. Keep the admin password private.
 
 ## Publishing to GitHub with GitHub Desktop
 
@@ -208,11 +235,13 @@ To clone on another machine: **File → Clone repository**, then follow [Setup](
 
 **Requester:** Register → sign in → create ticket → view dashboard/list → search and filter → edit own ticket → view activity → delete own ticket if no longer needed.
 
-**Administrator:** Sign in using provisioned admin → see all requests → open a ticket → use the workflow buttons (Start work → Resolve → Close) or edit status and priority → verify dashboard resolution statistics and activity.
+**Administrator:** Sign in using provisioned admin → review the unassigned queue on the dashboard → open a ticket → *Assign to me* → reply in the conversation → use the workflow buttons (Start work → Resolve → Close) → verify dashboard statistics and activity.
+
+**Requester ↔ support conversation:** the requester sees who is handling the ticket, reads the agent's reply (labelled *Support*) and answers in the same thread (Ctrl + Enter to send).
 
 ## REST API
 
-All ticket and dashboard routes require `Authorization: Bearer <token>`. Protected routes return HTTP 401 for invalid/expired sessions, 403 when the role is insufficient, and 404 for inaccessible or missing tickets. Responds 400 for invalid input, 409 for duplicate email or conflicting updates, and 429 for auth rate limiting.
+All ticket and dashboard routes require `Authorization: Bearer <token>`. Protected routes return HTTP 401 for invalid/expired sessions, 503 while the database is unreachable, 403 when the role is insufficient, and 404 for inaccessible or missing tickets. Responds 400 for invalid input, 409 for duplicate email or conflicting updates, and 429 for auth rate limiting.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -226,7 +255,11 @@ All ticket and dashboard routes require `Authorization: Bearer <token>`. Protect
 | PATCH | /api/tickets/:id | Update allowed fields |
 | DELETE | /api/tickets/:id | Delete ticket (204) |
 | GET | /api/tickets/:id/activity | Activity timeline |
-| GET | /api/dashboard/stats | Counts and resolution metrics |
+| GET | /api/tickets/:id/comments | Conversation, oldest first |
+| POST | /api/tickets/:id/comments | Add a comment `{ "body": "…" }` (1–2,000 chars; 409 when the ticket is Closed) (201) |
+| DELETE | /api/tickets/:id/comments/:commentId | Delete own comment; admins may delete any (204) |
+| GET | /api/users/agents | Support agents for assignment (admin only) |
+| GET | /api/dashboard/stats | Counts, resolution metrics and assignment queue |
 
 Example request body (POST /api/tickets):
 
@@ -239,7 +272,7 @@ Example request body (POST /api/tickets):
 }
 ```
 
-List options: `q`, `status`, `priority`, `category`, `page` (default 1), `limit` (default 10, maximum 50). Search input is treated as a literal, not a regular expression. Status changes are admin-only and are allowed between any defined states.
+List options: `q`, `status`, `priority`, `category`, `assignee` (`me`, `unassigned` or an agent ID), `page` (default 1), `limit` (default 10, maximum 50). Assign or unassign with `PATCH /api/tickets/:id` and `{ "assignedTo": "<agentId>" | null }` (admin only; the target must be an admin/agent account). Search input is treated as a literal, not a regular expression. Status changes are admin-only and are allowed between any defined states.
 
 Status counts are scoped to the authenticated user (all for admins). Resolution rate = (Resolved + Closed) ÷ Total × 100, rounded to nearest integer; zero if there are no tickets. Average resolution time is averaged over currently Resolved/Closed tickets with a resolution timestamp; reopening resets that timestamp. A completed ticket changing from Resolved to Closed retains its original completion timestamp.
 
@@ -252,7 +285,19 @@ npm run build
 
 The integration suite launches a real temporary MongoDB process. The first run may download its binary. If that fails, use an available test MongoDB server with TEST_MONGODB_URI; the suite generates and drops a unique test-only database. Do not point this at a server where test database creation is prohibited.
 
-Development verification (Windows 11, Node.js 22): 13/13 backend integration tests (including JWT wrong-key, wrong-issuer and unsigned-token cases) and 6/6 React tests passed; production build and formatting check passed. Desktop and mobile Playwright browser tests (original smoke test + 10 UX feature checks) passed with zero page errors against a seeded MongoDB database. See [testing details](docs/TESTING.md).
+**Actual results** (Windows 11, Node.js 22.14, MongoDB 7.0.24, latest run):
+
+| Suite | Result |
+| --- | --- |
+| Server: `api.test.js` (auth, JWT edge cases, CRUD, ownership, analytics) | 13/13 passed |
+| Server: `collaboration.test.js` (comments, assignment, agents, dashboard queue, cascade delete) | 9/9 passed |
+| Server: `robustness.test.js` (concurrency, malformed requests, input limits, status transitions, DB outage) | 7/7 passed |
+| Client: Vitest (ticket form, comments thread, helpers) | 10/10 passed |
+| `npm run build`, `npm run format:check` | passed |
+| Browser (Playwright): smoke test, 10 UX checks, 8 collaboration checks, desktop + mobile | all passed, 0 page errors |
+| Production rehearsal (`NODE_ENV=production`, `TRUST_PROXY=1`) | smoke passed; HSTS/CSP present; per-IP rate limit verified |
+
+Bugs found and fixed while testing are listed in [testing details](docs/TESTING.md).
 
 Optional browser test (needs Python 3):
 
@@ -276,33 +321,39 @@ The screenshots below were captured from the actual running React/Express applic
 
 ![Ticket management list](docs/screenshots/03-tickets.png)
 
+### Conversation and assignment
+
+![Ticket conversation with assigned agent](docs/screenshots/08-conversation-assignment.png)
+
 ### Admin workflow actions
 
 ![Ticket detail with one-click workflow actions](docs/screenshots/06-admin-quick-actions.png)
 
-Additional screenshots: [Login](docs/screenshots/01-login.png) · [Ticket detail and activity](docs/screenshots/04-ticket-detail.png) · [Delete dialog](docs/screenshots/07-delete-dialog.png) · [Mobile dashboard](docs/screenshots/05-mobile-dashboard.png).
+Additional screenshots: [Login](docs/screenshots/01-login.png) · [Ticket detail and activity](docs/screenshots/04-ticket-detail.png) · [Delete dialog](docs/screenshots/07-delete-dialog.png) · [Mobile dashboard](docs/screenshots/05-mobile-dashboard.png) · [Mobile conversation](docs/screenshots/09-mobile-conversation.png).
 
 ## AI development experience — Code0
 
-The application was initially implemented with ChatGPT assistance and then validated through tests and debugging. **Code0 has not yet been run in an accessible VS Code environment.** The following are five proposed review activities, not completed claims:
+The application was initially implemented with ChatGPT assistance. Later bug fixes, the UX upgrade, the collaboration features and the test expansion were made with Claude Code (an AI coding agent) and verified with the tests above.
 
-1. Explain and review MongoDB schemas, indexing and validation.
-2. Review API authentication, ownership and admin authorization.
-3. Improve or review React ticket form accessibility and error handling.
-4. Review dashboard calculations and search/pagination edge cases.
-5. Diagnose and improve automated test coverage.
+**Code0 status: not yet completed.** The Code0 extension (`frigga.code0` v2.3.4) is installed in VS Code, but no Code0 session has been carried out or recorded. Claude Code cannot operate the Code0 chat panel, so these activities must be done by the developer. Five activities targeting the current code are prepared in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md):
+
+1. Code review: authorization of the comment and assignment endpoints.
+2. Debugging: API behaviour during a MongoDB outage.
+3. Refactoring: the ticket detail page.
+4. Testing: additional concurrency and input-limit cases.
+5. Code review: accessibility of the comments thread.
 
 Install [Code0 (frigga.code0)](https://marketplace.visualstudio.com/items?itemName=frigga.code0) in VS Code, open this project and follow [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md). Record the actual suggestions, independently verify them, and update this section with the verified outcomes before submitting. Do not claim this requirement is fulfilled until it is actually completed.
 
 ## Known limitations
 
-- No email notifications, attachments, assignment to individual agents, password reset or refresh-token flow.
+- No email or real-time notifications (new comments appear when the ticket is opened or refreshed), attachments, comment editing, password reset or refresh-token flow.
+- Support agents are admin accounts; there is no separate agent role with restricted permissions.
 - The eight-hour JWT is stored in sessionStorage (per-tab session); logout removes it locally but does not revoke a copied token at the server. Use HTTPS in deployment. A production design could add revocation and secure HttpOnly cookies with appropriate CSRF protections.
 - Admin provisioning is a local trusted operation, not a public UI. Seed data is intended only for development.
 - Search uses a literal case-insensitive regex; suitable for a small collection but a search index is preferable at scale. Embedded history can grow; larger deployments should cap/archive it.
 - Ticket deletion is permanent; the corresponding history is removed too. No immutable audit archive or soft deletion.
 - No live deployment or external Atlas connection verified here; tests used temporary real MongoDB. The dashboard loads on navigation or manual refresh; it does not push live updates through WebSockets.
-- No comment thread on tickets yet; requester and admin communicate only through edits and status changes.
 
 ## Interview preparation
 

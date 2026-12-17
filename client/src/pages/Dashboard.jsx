@@ -7,6 +7,7 @@ import {
   Ticket,
   Plus,
   RefreshCw,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ErrorMessage, Skeleton } from '../components/Common';
@@ -200,6 +201,22 @@ export default function Dashboard() {
               to="/tickets?status=Resolved"
             />
           </div>
+          {admin && stats.total > 0 && (
+            <div className="queue-callout">
+              <UserCheck size={19} />
+              <span>
+                <strong>{stats.activeUnassigned}</strong> active{' '}
+                {stats.activeUnassigned === 1 ? 'ticket needs' : 'tickets need'} an agent ·{' '}
+                <strong>{stats.activeAssignedToMe}</strong> assigned to you
+              </span>
+              <Link className="text-link" to="/tickets?assignee=unassigned">
+                Review unassigned <ArrowUpRight size={15} />
+              </Link>
+              <Link className="text-link" to="/tickets?assignee=me">
+                My queue <ArrowUpRight size={15} />
+              </Link>
+            </div>
+          )}
           {stats.total > 0 && (
             <div className="charts-grid">
               <StatusChart stats={stats} />
